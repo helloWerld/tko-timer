@@ -7,12 +7,14 @@ import {
   RECOVERY_MOVES,
   boxingComboPool,
   comboComplexity,
+  comboFocusWeight,
   comboToExercise,
   type BoxingCombo,
 } from "./boxing";
 import { getFormat, scaledIntervals } from "./formats";
 import { clamp, pickSequence, shuffle } from "./generateWorkout";
 import type {
+  ComboFocus,
   Exercise,
   GeneratedWorkout,
   IntervalStep,
@@ -26,21 +28,54 @@ const COOLDOWN_HOLD = 30;
 // and one after the last round before the cool-down.
 const TRANSITION_REST = 30;
 
+/** One combo from `list`, drawn at random but biased toward the focus moves. */
+function weightedPick(list: BoxingCombo[], focus: ComboFocus[]): BoxingCombo {
+  if (focus.length === 0) return shuffle(list)[0];
+  const weights = list.map((c) => comboFocusWeight(c, focus));
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  let r = Math.random() * total;
+  for (let i = 0; i < list.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return list[i];
+  }
+  return list[list.length - 1];
+}
+
 /**
  * Pick `count` combos that ramp from simplest to most complex. The pool is
- * sorted by complexity and split into `count` contiguous buckets; one random
- * combo is drawn from each, so the result spans the full range — easiest first,
- * hardest last — while still varying run to run. When the pool is smaller than
- * `count`, adjacent buckets collapse onto the same combo (i.e. it repeats).
+ * sorted by complexity and split into `count` contiguous buckets; one combo is
+ * drawn from each, so the result spans the full range — easiest first, hardest
+ * last — while still varying run to run. When the pool is smaller than `count`,
+ * adjacent buckets collapse onto the same combo (i.e. it repeats). Inside a
+ * bucket the draw favours the focus moves, so the ramp stays intact while the
+ * chosen moves fill most of the workout.
  */
-function rampedSelection(pool: BoxingCombo[], count: number): BoxingCombo[] {
+/** Smallest bucket the ramp draws from, so a short pool still varies. */
+const MIN_BUCKET = 3;
+
+function rampedSelection(
+  pool: BoxingCombo[],
+  count: number,
+  focus: ComboFocus[],
+): BoxingCombo[] {
   const out: BoxingCombo[] = [];
   if (pool.length === 0 || count <= 0) return out;
   const sorted = [...pool].sort((a, b) => comboComplexity(a) - comboComplexity(b));
   for (let i = 0; i < count; i++) {
-    const lo = Math.floor((i * sorted.length) / count);
-    const hi = Math.max(lo + 1, Math.floor(((i + 1) * sorted.length) / count));
-    out.push(shuffle(sorted.slice(lo, hi))[0]);
+    let lo = Math.floor((i * sorted.length) / count);
+    let hi = Math.max(lo + 1, Math.floor(((i + 1) * sorted.length) / count));
+    // A pool smaller than `count` gives one-combo buckets, which would repeat
+    // the same combo several times in a row. Widen the bucket so the ramp
+    // still moves forward but the draw has alternatives.
+    if (hi - lo < MIN_BUCKET) {
+      hi = Math.min(sorted.length, lo + MIN_BUCKET);
+      lo = Math.max(0, hi - MIN_BUCKET);
+    }
+    const bucket = sorted.slice(lo, hi);
+    // Never play the same combo twice in a row.
+    const prev = out[out.length - 1];
+    const choices = prev ? bucket.filter((c) => c.id !== prev.id) : bucket;
+    out.push(weightedPick(choices.length > 0 ? choices : bucket, focus));
   }
   return out;
 }
@@ -84,10 +119,12 @@ export function generateBoxingWorkout(
   const rounds = Math.max(1, Math.round(mainTarget / roundCost));
 
   // Combo pool for the chosen level + enabled elements.
+  const focus = settings.focus ?? [];
   const comboPool = boxingComboPool(settings.difficulty, {
     includeSlips: settings.includeSlips,
     includeDucks: settings.includeDucks,
     includeFootwork: settings.includeFootwork,
+    focus,
   });
 
   // Build the per-round combo sets so the whole workout ramps simplest→hardest:
@@ -99,10 +136,10 @@ export function generateBoxingWorkout(
   //    round picks up where the previous left off and ends harder than it began.
   let roundSets: BoxingCombo[][];
   if (format.repeat) {
-    const base = rampedSelection(comboPool, perRound);
+    const base = rampedSelection(comboPool, perRound, focus);
     roundSets = Array.from({ length: rounds }, () => base);
   } else {
-    const all = rampedSelection(comboPool, rounds * perRound);
+    const all = rampedSelection(comboPool, rounds * perRound, focus);
     roundSets = Array.from({ length: rounds }, (_, r) =>
       all.slice(r * perRound, (r + 1) * perRound),
     );

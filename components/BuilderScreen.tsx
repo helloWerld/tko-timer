@@ -9,6 +9,7 @@ import {
   getFormat,
   scaledIntervals,
 } from "@/lib/formats";
+import { COMBO_FOCUSES } from "@/lib/boxing";
 import {
   getVolumes,
   preloadVoice,
@@ -21,6 +22,7 @@ import VolumeSlider from "./VolumeSlider";
 import IOSAudioNotice from "./IOSAudioNotice";
 import ThemeToggle from "./ThemeToggle";
 import type {
+  ComboFocus,
   Difficulty,
   Goal,
   Intensity,
@@ -69,6 +71,21 @@ export default function BuilderScreen({
   const [recoveryStyle, setRecoveryStyle] = useState<RecoveryStyle>(
     initial?.recoveryStyle ?? "active",
   );
+  const [focus, setFocus] = useState<ComboFocus[]>(initial?.focus ?? []);
+
+  /**
+   * Add or remove a focus move. Picking a defensive focus also switches its
+   * element toggle on, because the combos it needs are filtered out otherwise.
+   */
+  const toggleFocus = (id: ComboFocus) => {
+    setFocus((cur) =>
+      cur.includes(id) ? cur.filter((f) => f !== id) : [...cur, id],
+    );
+    if (!focus.includes(id)) {
+      if (id === "slip" || id === "block") setIncludeSlips(true);
+      if (id === "duck") setIncludeDucks(true);
+    }
+  };
 
   // Switching mode also swaps the format list, so re-point formatId at a valid
   // format for the new mode if the current one doesn't belong to it.
@@ -285,6 +302,45 @@ export default function BuilderScreen({
 
       {boxing && (
         <Section
+          label="Focus"
+          step={step()}
+          hint="Optional — build the workout around these moves"
+        >
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {COMBO_FOCUSES.map((f) => (
+              <button
+                key={f.id}
+                onClick={() => toggleFocus(f.id)}
+                aria-pressed={focus.includes(f.id)}
+                className={`rounded-2xl border px-2 py-3 text-center transition ${
+                  focus.includes(f.id)
+                    ? "border-accent bg-accent/10"
+                    : "border-ink/10 bg-ink/[0.03] hover:border-ink/25"
+                }`}
+              >
+                <span className="block text-sm font-bold">{f.name}</span>
+                <span className="block text-[11px] text-ink/40">{f.desc}</span>
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-[11px] text-ink/35">
+            {focus.length === 0
+              ? "No focus — combos come from the whole library."
+              : "Most combos will use the selected moves."}
+          </p>
+          {focus.length > 0 && (
+            <button
+              onClick={() => setFocus([])}
+              className="mt-2 text-xs font-semibold text-ink/50 underline transition hover:text-ink"
+            >
+              Clear focus
+            </button>
+          )}
+        </Section>
+      )}
+
+      {boxing && (
+        <Section
           label="Recovery"
           step={step()}
           hint="Between combos"
@@ -480,6 +536,7 @@ export default function BuilderScreen({
             includeDucks,
             includeFootwork,
             recoveryStyle,
+            focus: boxing ? focus : [],
           })
         }
         className="sticky bottom-4 mt-2 flex items-center justify-center gap-2 rounded-2xl brand-bg py-4 text-lg font-black shadow-lg shadow-accent/20 transition active:scale-[0.99]"

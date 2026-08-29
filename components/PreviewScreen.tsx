@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, Play, RefreshCw, Shuffle } from "lucide-react";
+import { COMBO_FOCUSES } from "@/lib/boxing";
 import { GOALS } from "@/lib/formats";
 import { formatClock } from "@/lib/time";
 import { unlockAudio, unlockVoice } from "@/lib/audio";
@@ -24,6 +25,12 @@ export default function PreviewScreen({
   const { settings, format, steps, rounds, totalSeconds } = workout;
   const boxing = settings.mode === "boxing";
   const goal = GOALS.find((g) => g.id === settings.goal);
+  // Boxing only — the moves the combos were built around, e.g. "Hook · Uppercut".
+  const focusLabel = COMBO_FOCUSES.filter((f) =>
+    (settings.focus ?? []).includes(f.id),
+  )
+    .map((f) => f.name)
+    .join(" · ");
 
   // Group the main work steps by round for display. In boxing mode the active
   // recovery steps are shown too, so the interleave is visible.
@@ -76,6 +83,7 @@ export default function PreviewScreen({
           <Stat label="Rounds" value={String(rounds)} />
           <Stat label="Level" value={cap(settings.difficulty)} />
           <Stat label="Intensity" value={cap(settings.intensity)} />
+          {boxing && focusLabel && <Stat label="Focus" value={focusLabel} />}
         </div>
       </div>
 

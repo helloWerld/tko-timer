@@ -35,10 +35,13 @@ function poolForStep(
   }
   if (step?.kind === "work") {
     if (settings.mode === "boxing") {
+      // The pool already narrows itself to the focus moves, so a swapped card
+      // stays on focus.
       return boxingComboPool(settings.difficulty, {
         includeSlips: settings.includeSlips,
         includeDucks: settings.includeDucks,
         includeFootwork: settings.includeFootwork,
+        focus: settings.focus ?? [],
       }).map(comboToExercise);
     }
     let pool = poolFor(settings.goal, settings.difficulty, library);

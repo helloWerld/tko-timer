@@ -1,4 +1,4 @@
-import type { Difficulty, Exercise } from "./types";
+import type { ComboFocus, Difficulty, Exercise } from "./types";
 
 /**
  * Boxing mode data: punch combos ("workout sets") and active-recovery moves.
@@ -8,6 +8,32 @@ import type { Difficulty, Exercise } from "./types";
  * Intermediate =4, Advanced ≥5); slips/blocks, ducks and footwork are tracked
  * separately so the builder can toggle them in or out independently of level.
  */
+
+/** Notation tokens that belong to each focus move. */
+const FOCUS_TOKENS: Record<ComboFocus, string[]> = {
+  jab: ["1", "1B"],
+  cross: ["2", "2B"],
+  hook: ["3", "3B", "4", "4B"],
+  uppercut: ["5", "5B", "6", "6B"],
+  overhand: ["7", "7B", "8", "8B"],
+  slip: ["SL", "SR"],
+  block: ["BL", "BR"],
+  duck: ["DL", "DR"],
+};
+
+/** Focus moves in builder order, with the labels the UI shows. */
+export const COMBO_FOCUSES: { id: ComboFocus; name: string; desc: string }[] = [
+  { id: "jab", name: "Jab", desc: "1" },
+  { id: "cross", name: "Cross", desc: "2" },
+  { id: "hook", name: "Hook", desc: "3 · 4" },
+  { id: "uppercut", name: "Uppercut", desc: "5 · 6" },
+  { id: "overhand", name: "Overhand", desc: "7 · 8" },
+  { id: "slip", name: "Slip", desc: "SL · SR" },
+  { id: "block", name: "Block", desc: "BL · BR" },
+  { id: "duck", name: "Duck", desc: "DL · DR" },
+];
+
+const FOCUS_IDS = COMBO_FOCUSES.map((f) => f.id);
 
 export interface BoxingCombo {
   id: string;
@@ -32,6 +58,8 @@ export interface BoxingCombo {
    * Intermediate ≤4 moves (incl. slips/footwork), Advanced = anything.
    */
   difficulty: Difficulty;
+  /** How many tokens the combo has of each focus move (0 when it has none). */
+  focusCounts: Record<ComboFocus, number>;
 }
 
 const difficultyRank: Record<Difficulty, number> = {
@@ -51,6 +79,14 @@ function slug(s: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
+}
+
+function countFocus(tokens: string[]): Record<ComboFocus, number> {
+  const counts = {} as Record<ComboFocus, number>;
+  for (const id of FOCUS_IDS) {
+    counts[id] = tokens.filter((t) => FOCUS_TOKENS[id].includes(t)).length;
+  }
+  return counts;
 }
 
 function difficultyFor(moves: number): Difficulty {
@@ -80,6 +116,7 @@ function parseCombo(name: string, notation: string): BoxingCombo {
     hasFootwork: tokens.some((t) => FOOTWORK.has(t)),
     hasOverhand: tokens.some((t) => OVERHAND.has(t)),
     difficulty: difficultyFor(moves),
+    focusCounts: countFocus(tokens),
   };
 }
 
@@ -597,27 +634,73 @@ export interface ComboFilter {
   includeSlips: boolean;
   includeDucks: boolean;
   includeFootwork: boolean;
+  /** Moves to emphasize; empty means no emphasis. */
+  focus?: ComboFocus[];
 }
+
+/** Highest weight multiplier a combo made only of focus moves can reach. */
+const FOCUS_BOOST = 9;
+
+/** True if the combo uses at least one of the selected focus moves. */
+export function comboMatchesFocus(
+  c: BoxingCombo,
+  focus: ComboFocus[],
+): boolean {
+  return focus.some((f) => c.focusCounts[f] > 0);
+}
+
+/**
+ * Selection weight for a combo, from 1 (no focus move) up to 1 + FOCUS_BOOST
+ * (every token is a focus move). The weight scales with the share of the combo
+ * that the focus moves fill, so "Jab focus" prefers Double Jab over a long
+ * combo that only opens with a jab.
+ */
+export function comboFocusWeight(
+  c: BoxingCombo,
+  focus: ComboFocus[],
+): number {
+  if (focus.length === 0 || c.moves === 0) return 1;
+  const hits = focus.reduce((sum, f) => sum + c.focusCounts[f], 0);
+  return 1 + FOCUS_BOOST * Math.min(1, hits / c.moves);
+}
+
+/**
+ * Smallest focused pool worth using. Below this the workout would drill the
+ * same few combos over and over, so the full pool is used instead and the
+ * focus survives only as a selection weight.
+ */
+const MIN_FOCUS_POOL = 6;
 
 /**
  * Combos at or below the chosen punch-count level, dropping any whose elements
  * the user has switched off. Pure-punch combos are always eligible (subject to
- * the level ceiling). Falls back to pure-punch combos if the filters empty the
- * pool, so generation never fails.
+ * the level ceiling). A focus on slips, blocks or ducks re-admits those combos
+ * even when the matching element toggle is off, so the focus always has combos
+ * to draw from, and the pool then narrows to the combos that use the focus
+ * moves. Falls back to pure-punch combos if the filters empty the pool, so
+ * generation never fails.
  */
 export function boxingComboPool(
   maxDifficulty: Difficulty,
   filter: ComboFilter,
 ): BoxingCombo[] {
   const cap = difficultyRank[maxDifficulty];
+  const focus = filter.focus ?? [];
+  const slips =
+    filter.includeSlips || focus.includes("slip") || focus.includes("block");
+  const ducks = filter.includeDucks || focus.includes("duck");
   const allowed = (c: BoxingCombo) =>
-    (!c.hasSlipBlock || filter.includeSlips) &&
-    (!c.hasDuck || filter.includeDucks) &&
+    (!c.hasSlipBlock || slips) &&
+    (!c.hasDuck || ducks) &&
     (!c.hasFootwork || filter.includeFootwork);
 
   const pool = BOXING_COMBOS.filter(
     (c) => difficultyRank[c.difficulty] <= cap && allowed(c),
   );
+  if (focus.length > 0) {
+    const focused = pool.filter((c) => comboMatchesFocus(c, focus));
+    if (focused.length >= MIN_FOCUS_POOL) return focused;
+  }
   if (pool.length > 0) return pool;
   return BOXING_COMBOS.filter(
     (c) =>

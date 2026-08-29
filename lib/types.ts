@@ -5,6 +5,20 @@ export type WorkoutMode = "strength" | "boxing";
 /** Boxing only — what fills the short gaps between combos. */
 export type RecoveryStyle = "active" | "rest";
 
+/**
+ * Boxing only — a move the workout emphasizes. The user can select any number
+ * of these; combos that use the selected moves become much more likely.
+ */
+export type ComboFocus =
+  | "jab"
+  | "cross"
+  | "hook"
+  | "uppercut"
+  | "overhand"
+  | "slip"
+  | "block"
+  | "duck";
+
 export type Difficulty = "beginner" | "intermediate" | "advanced";
 
 /** "custom" lets the user set work/rest seconds directly (see customWork /
@@ -95,6 +109,11 @@ export interface WorkoutSettings {
   includeFootwork: boolean;
   /** Boxing only — active recovery moves vs. plain rest between combos. */
   recoveryStyle: RecoveryStyle;
+  /**
+   * Boxing only — moves to emphasize. Empty means no emphasis. Combos built
+   * from these moves are weighted up, so they fill more of the workout.
+   */
+  focus: ComboFocus[];
 }
 
 export interface GeneratedWorkout {

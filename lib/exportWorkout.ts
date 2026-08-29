@@ -1,3 +1,4 @@
+import { COMBO_FOCUSES } from "./boxing";
 import { GOALS } from "./formats";
 import { formatClock } from "./time";
 import type { GeneratedWorkout, IntervalStep } from "./types";
@@ -63,6 +64,11 @@ export function buildWorkoutExport(workout: GeneratedWorkout): string {
         .filter(Boolean)
         .join(", ") || "Punches only";
     L.push(`Elements:    ${els}`);
+    const focus = settings.focus ?? [];
+    const focusNames = COMBO_FOCUSES.filter((f) => focus.includes(f.id))
+      .map((f) => f.name)
+      .join(", ");
+    L.push(`Focus:       ${focusNames || "None"}`);
   }
   L.push(`Intensity:   ${cap(settings.intensity)}`);
   L.push(`Target:      ${settings.targetMinutes} min`);
