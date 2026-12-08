@@ -202,7 +202,8 @@ for (const item of items) {
       console.log(`  ${item.file}.mp3 attempt ${attempt}: ${reason} — retrying`);
     }
   }
-  passed ? ok++ : failed++;
+  if (passed) ok++;
+  else failed++;
 }
 console.log(`done: ${ok} verified ok, ${failed} failed`);
 if (failed) process.exit(1);

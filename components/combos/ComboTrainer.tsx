@@ -242,7 +242,6 @@ export default function ComboTrainer() {
       setDone(true);
       setAutoOn(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, matches, reel, betweenGap]);
 
   const stopCycling = () => {

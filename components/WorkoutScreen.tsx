@@ -75,7 +75,7 @@ export default function WorkoutScreen({
   const prevCeilRef = useRef<number>(Math.ceil(steps[0]?.seconds ?? 0));
   const runningRef = useRef(true);
   const advancingRef = useRef(false);
-  const wakeLockRef = useRef<any>(null);
+  const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const speechTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // One-shot voice cues that already fired this step (robust to skipped ticks).
   const firedRef = useRef<Set<string>>(new Set());
@@ -217,10 +217,9 @@ export default function WorkoutScreen({
 
   // Keep the screen awake during the workout (best effort).
   useEffect(() => {
-    const nav = navigator as any;
     const request = async () => {
       try {
-        if (nav.wakeLock) wakeLockRef.current = await nav.wakeLock.request("screen");
+        if (navigator.wakeLock) wakeLockRef.current = await navigator.wakeLock.request("screen");
       } catch {
         /* ignore */
       }
@@ -233,7 +232,7 @@ export default function WorkoutScreen({
     return () => {
       document.removeEventListener("visibilitychange", onVis);
       try {
-        wakeLockRef.current?.release?.();
+        wakeLockRef.current?.release().catch(() => {});
       } catch {
         /* ignore */
       }
